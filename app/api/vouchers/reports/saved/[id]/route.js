@@ -121,6 +121,7 @@ async function canAccessDoc(doc, auth) {
 
 function canMutateDoc(doc, auth) {
   if (!doc) return false;
+  if (auth?.canViewAll) return true;
   return String(doc.savedByUserId) === String(auth.userId);
 }
 
@@ -299,10 +300,10 @@ export async function DELETE(_req, { params }) {
       );
     }
 
-    await VoucherSavedDailyReport.deleteOne({
-      _id: id,
-      savedByUserId: auth.userId,
-    });
+    const deleteFilter = auth.canViewAll
+      ? { _id: id }
+      : { _id: id, savedByUserId: auth.userId };
+    await VoucherSavedDailyReport.deleteOne(deleteFilter);
     return NextResponse.json({ success: true });
   } catch (e) {
     console.error("saved report DELETE:", e);

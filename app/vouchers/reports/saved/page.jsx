@@ -265,6 +265,7 @@ export default function SavedVoucherReportsPage() {
   const canDeleteRow = useCallback(
     (r) => {
       if (!r) return false;
+      if (canViewAllSaved) return true;
       if (
         currentUserId &&
         String(r.savedByUserId || "") === currentUserId
@@ -280,7 +281,7 @@ export default function SavedVoucherReportsPage() {
       }
       return false;
     },
-    [currentUserId, currentUsername]
+    [canViewAllSaved, currentUserId, currentUsername]
   );
 
   const filteredRows = useMemo(() => {
