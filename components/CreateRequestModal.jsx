@@ -233,10 +233,15 @@ const formatInputMoney = (v) => {
 
   const resetForm = () => {
     const isBadurBaghdad = companyKey === "Badur-Baghdad";
-    setRequestType(isSettlement ? "تسويه" : isBadurBaghdad ? "تسديد مستحقات" : "");
+    const isBadurElite = companyKey === "Badur-Elite";
+    setRequestType(
+      isSettlement ? "تسويه" : isBadurBaghdad || isBadurElite ? "تسديد مستحقات" : ""
+    );
     setDescription("");
     setCurrency("IQD");
-    setProjectName(isBadurBaghdad ? "بدور بغداد" : "");
+    setProjectName(
+      isBadurBaghdad ? "بدور بغداد" : isBadurElite ? "مشروع بدور أيليت" : ""
+    );
     setDepartment(isSettlement ? "الحسابات" : "");
     setExpenseType("");
     setItems([]);
