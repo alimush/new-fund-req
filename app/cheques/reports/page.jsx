@@ -19,6 +19,7 @@ import {
   FiPrinter,
   FiAlertTriangle,
   FiSlash,
+  FiTrash2,
 } from "react-icons/fi";
 import { CHEQUE_TEMPLATES } from "@/lib/cheques/templates";
 import {
@@ -78,7 +79,7 @@ function chequeStatusLabel(status) {
 
 export default function ChequeReportsPage() {
   const { showToast } = useToast();
-  const { canUseCheques, ready } = useChequeAccess();
+  const { canUseCheques, canDeleteCheques, ready } = useChequeAccess();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -115,6 +116,11 @@ export default function ChequeReportsPage() {
     row: null,
     file: null,
   });
+  const [deleteChequeModal, setDeleteChequeModal] = useState({
+    open: false,
+    row: null,
+  });
+  const [deletingChequeId, setDeletingChequeId] = useState(null);
   const fileInputRefs = useRef({});
   const openCheque = useCallback((row) => {
     if (!row?._id) return;
@@ -407,6 +413,45 @@ export default function ChequeReportsPage() {
     }
   }, [voidModal, voidingId, showToast]);
 
+  const closeDeleteChequeModal = useCallback(() => {
+    if (deletingChequeId) return;
+    setDeleteChequeModal({ open: false, row: null });
+  }, [deletingChequeId]);
+
+  const handleDeleteChequeConfirmed = useCallback(async () => {
+    const row = deleteChequeModal.row;
+    if (!row?._id || deletingChequeId) return;
+
+    try {
+      setDeletingChequeId(row._id);
+      const res = await fetch(`/api/cheques/${encodeURIComponent(String(row._id))}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (!json?.success) {
+        throw new Error(json?.error || "تعذر حذف الصك");
+      }
+
+      setRows((prev) => prev.filter((item) => String(item._id) !== String(row._id)));
+      setMeta((prev) => ({ ...prev, total: Math.max(0, (prev.total || 0) - 1) }));
+      setDeleteChequeModal({ open: false, row: null });
+
+      const unlinked = Number(json.data?.unlinkedVouchers || 0);
+      showToast(
+        unlinked > 0
+          ? `تم حذف الصك وفك ربطه من ${unlinked} وصل`
+          : "تم حذف الصك بنجاح",
+        "success"
+      );
+    } catch (err) {
+      console.error("Delete cheque error:", err);
+      showToast(err.message || "فشل حذف الصك", "error");
+    } finally {
+      setDeletingChequeId(null);
+    }
+  }, [deleteChequeModal, deletingChequeId, showToast]);
+
   const buildQuery = useCallback((p, overrides = null) => {
     const tpl = overrides?.templateFilter ?? templateFilter;
     const cn = overrides?.chequeNumber ?? chequeNumber;
@@ -698,12 +743,12 @@ export default function ChequeReportsPage() {
                   ["تاريخ الحفظ", "w-[8%]"],
                   ["الحالة", "w-[5%]"],
                   ["الاتاجات", "w-[9%]"],
-                  ["تبطيل الصك", "w-[9%]"],
+                  [canDeleteCheques ? "تبطيل / حذف" : "تبطيل الصك", "w-[9%]"],
                 ].map(([h, w]) => (
                   <th
                     key={h}
                     className={`px-2 py-3.5 text-[11px] font-extrabold text-slate-600 ${w} ${
-                      ["الاتاجات", "تبطيل الصك", "الحالة", "عرض"].includes(h)
+                      ["الاتاجات", "تبطيل الصك", "تبطيل / حذف", "الحالة", "عرض"].includes(h)
                         ? "text-center"
                         : "text-right"
                     }`}
@@ -880,6 +925,18 @@ export default function ChequeReportsPage() {
                             مرفق التبطيل
                           </a>
                         ) : null}
+
+                        {canDeleteCheques ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteChequeModal({ open: true, row: r })}
+                            disabled={deletingChequeId === r._id}
+                            className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-extrabold text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                          >
+                            <FiTrash2 size={12} />
+                            {deletingChequeId === r._id ? "جاري الحذف…" : "حذف الصك"}
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -972,6 +1029,74 @@ export default function ChequeReportsPage() {
                   type="button"
                   disabled={Boolean(voidingId)}
                   onClick={closeVoidModal}
+                  className="flex-1 rounded-xl border border-slate-300 bg-white py-3 text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {deleteChequeModal.open && deleteChequeModal.row && (
+          <motion.div
+            className="fixed inset-0 z-[100000] bg-black/50 flex items-center justify-center p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeDeleteChequeModal}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-3xl border border-red-200 bg-white p-6 text-right shadow-2xl"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-100 text-red-700">
+                  <FiTrash2 size={22} />
+                </span>
+                <div>
+                  <h3 className="text-xl font-extrabold text-slate-900">حذف الصك نهائياً</h3>
+                  <p className="mt-1 text-sm font-semibold text-slate-500">
+                    رقم الصك: {deleteChequeModal.row.chequeNumber || "—"}
+                    {" · "}
+                    {formatChequeAmount(
+                      deleteChequeModal.row.amountNumeric,
+                      deleteChequeModal.row.currency
+                    )}
+                  </p>
+                  {deleteChequeModal.row.payee ? (
+                    <p className="mt-0.5 text-sm font-semibold text-slate-500">
+                      بموجب الأمر: {truncate(deleteChequeModal.row.payee, 60)}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <p className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold leading-7 text-red-900">
+                سيتم حذف الصك من النظام نهائياً ولا يمكن التراجع عن هذه العملية.
+                إذا كان الصك مرتبطاً بوصل فسيُفك الربط ويبقى رقم الصك مكتوباً في الوصل.
+                <br />
+                إذا تريد الإبقاء على سجل الصك استخدم «تبطيل الصك» بدلاً من الحذف.
+              </p>
+
+              <div className="mt-6 flex flex-row-reverse gap-3">
+                <button
+                  type="button"
+                  disabled={Boolean(deletingChequeId)}
+                  onClick={handleDeleteChequeConfirmed}
+                  className="flex-1 rounded-xl bg-red-600 py-3 text-sm font-extrabold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {deletingChequeId ? "جاري الحذف…" : "تأكيد حذف الصك"}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(deletingChequeId)}
+                  onClick={closeDeleteChequeModal}
                   className="flex-1 rounded-xl border border-slate-300 bg-white py-3 text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                 >
                   إلغاء

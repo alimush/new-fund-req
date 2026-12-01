@@ -3,7 +3,9 @@ import dbConnect from "@/lib/mongodb";
 import { cookies } from "next/headers";
 import mongoose from "mongoose";
 import Cheque from "@/models/Cheque";
+import Voucher from "@/models/Voucher";
 import { requireChequeAccess } from "@/lib/cheques/chequeAuth";
+import { canDeleteCheque } from "@/lib/cheques/chequePermissions";
 
 export const runtime = "nodejs";
 
@@ -206,6 +208,70 @@ export async function PUT(req, { params }) {
     );
   } catch (err) {
     console.error("❌ Cheque PUT by id:", err);
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500 }
+    );
+  }
+}
+
+/** حذف صك نهائياً — يتطلب صلاحية صكوك */
+export async function DELETE(_req, { params }) {
+  try {
+    await dbConnect();
+
+    const cookieStore = await cookies();
+    const userId = cookieStore.get("userId")?.value;
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const access = await requireChequeAccess(userId);
+    if (!access.ok) return access.res;
+
+    if (!canDeleteCheque(access.perms)) {
+      return NextResponse.json(
+        { success: false, error: "ليس لديك صلاحية حذف الصكوك" },
+        { status: 403 }
+      );
+    }
+
+    const { id: rawId } = await params;
+    const id = String(rawId || "").trim();
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "معرّف صك غير صالح" },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await Cheque.findByIdAndDelete(id).lean();
+    if (!deleted) {
+      return NextResponse.json(
+        { success: false, error: "الصك غير موجود" },
+        { status: 404 }
+      );
+    }
+
+    // فك ربط الوصولات المرتبطة بهذا الصك (يبقى رقم الصك المكتوب في الوصل)
+    const unlink = await Voucher.updateMany(
+      { chequeId: deleted._id },
+      { $set: { chequeId: null } }
+    );
+
+    console.info(
+      `🗑️ Cheque deleted: ${id} (no. ${deleted.chequeNumber || "—"}) by user ${userId}; unlinked vouchers: ${unlink.modifiedCount || 0}`
+    );
+
+    return NextResponse.json({
+      success: true,
+      data: { _id: id, unlinkedVouchers: unlink.modifiedCount || 0 },
+    });
+  } catch (err) {
+    console.error("❌ Cheque DELETE by id:", err);
     return NextResponse.json(
       { success: false, error: err.message },
       { status: 500 }

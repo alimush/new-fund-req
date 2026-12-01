@@ -8,6 +8,7 @@ import {
   canEditChequeLayout,
   canManageChequePrintSettings,
   canPrintCheque,
+  canDeleteCheque,
 } from "@/lib/cheques/chequePermissions";
 
 /** حماية صفحات الصكوك — يتطلب صلاحية «صكوك» */
@@ -35,6 +36,11 @@ export function useChequeAccess() {
     [permissions]
   );
 
+  const canDeleteCheques = useMemo(
+    () => canDeleteCheque(permissions),
+    [permissions]
+  );
+
   const ready = Boolean(user?.id) && Array.isArray(permissions);
 
   useEffect(() => {
@@ -49,6 +55,7 @@ export function useChequeAccess() {
     canLayoutEditor,
     canManagePrintSettings,
     canPrintCheques,
+    canDeleteCheques,
     ready,
   };
 }
