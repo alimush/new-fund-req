@@ -239,9 +239,7 @@ const formatInputMoney = (v) => {
     );
     setDescription("");
     setCurrency("IQD");
-    setProjectName(
-      isBadurBaghdad ? "بدور بغداد" : isBadurElite ? "مشروع بدور أيليت" : ""
-    );
+    setProjectName(isBadurBaghdad ? "بدور بغداد" : "");
     setDepartment(isSettlement ? "الحسابات" : "");
     setExpenseType("");
     setItems([]);
