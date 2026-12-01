@@ -20,6 +20,7 @@ const COMPANY_OPTIONS = [
   "Al-Rida",
   "Al-Mezan",
   "Badur-Baghdad",
+  "Badur-Elite",
   "Ghadeer-Karbala",
   "Tiba-Al-najaf",
   "badur-Al-najaf",
